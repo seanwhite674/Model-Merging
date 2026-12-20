@@ -1,45 +1,45 @@
-# ----------------------
 # Environments
-# ----------------------
 ASI_VENV/
 .venv/
 venv/
 
-# ----------------------
-# Data & artifacts
-# ----------------------
+# Data & model checkpoints
 data/
 *.pt
 *.pth
 *.npy
 *.npz
 
-# ----------------------
-# Python
-# ----------------------
+# Python & packaging
 __pycache__/
 *.pyc
 *.pyo
+*.egg-info/
+build/
+dist/
 
-# ----------------------
 # Jupyter
-# ----------------------
 .ipynb_checkpoints/
 
-# ----------------------
-# Outputs / figures
-# ----------------------
+# Generated figures (keep curated portfolio assets)
 *.png
 *.pdf
+!assets/
+!assets/*.png
+!assets/optimisers/*.png
 
-# ----------------------
-# Docs (optional)
-# ----------------------
+# LaTeX build artifacts
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.toc
+*.synctex.gz
+.overleaf/
+
+# Docs & OS files
 *.docx
 *.odt
-
-# ----------------------
-# OS junk
-# ----------------------
 .DS_Store
 Thumbs.db
