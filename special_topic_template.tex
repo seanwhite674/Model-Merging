@@ -1,0 +1,814 @@
+\documentclass[12pt,a4paper]{article}
+
+\setlength{\topmargin}{0.0in}
+\setlength{\oddsidemargin}{0.33in}
+\setlength{\textheight}{9.0in}
+\setlength{\textwidth}{6.0in}
+\renewcommand{\baselinestretch}{1.25}
+
+\usepackage{graphicx} % Required for inserting images
+\usepackage{xcolor}
+ \usepackage{amsmath}
+ \usepackage{amssymb}
+ \usepackage{subcaption}
+\newcommand{\comebackto}[1]{%
+  \textcolor{red}{\textbf{[COME BACK TO: #1]}}%
+}
+\newtheorem{theorem}{Theorem}[section]
+%\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+
+
+
+
+\usepackage{hyperref}
+
+
+\begin{document}
+
+
+\begin{titlepage}
+    \centering
+
+    \vspace*{2cm}
+
+    {\LARGE
+Mode Connectivity and Model Merging\\ under Different Optimisation Algorithms
+    \par}
+
+    \vspace{2cm}
+
+    {\large
+    Author:\par
+    \vspace{0.5cm}
+    Candidate Number: 	1104624
+    \par}
+
+    \vspace{2cm}
+
+    {\large
+    Document: MSc Special Topic\par
+    Subject: Theories of Deep Learning (C6.5), MT 2025\par
+    Lecturer: Professor Jared Tanner\par
+    Institution: University of Oxford\par
+    Department: Mathematical Institute
+    \par}
+
+    \vspace{3cm}
+
+    % --- Oxford logo ---
+    \includegraphics[width=0.65\linewidth]{Rectangle RGB.png}
+    
+\end{titlepage}
+
+
+
+
+
+
+
+
+
+
+
+% \title{Mode Connectivity and Model Merging explored for different Optimisers}
+% \date{Candidate Number: xxxxxx}
+% \date{Subject: Theories of Deep Learning C6.5, MT 2025}
+% \date{Lecturer: Professor Jared Tanner}
+% \date{Institution: University of Oxford}
+% \date{Department: Mathematical Institute}
+
+
+%\maketitle
+%\thispagestyle{empty}
+
+\newpage
+\thispagestyle{empty}
+%\tableofcontents
+%\listoffigures
+
+\newpage
+\setcounter{page}{1}
+
+\section{Introduction}
+
+On platforms such as Hugging Face, there are now over two million publicly available machine learning models~\cite{huggingfaceHuggingFace}.
+This abundance has prompted a growing question: how can existing models be combined to improve performance and generalisation without incurring excessive computational cost?.
+A classical approach is model ensembling, in which predictions from multiple models are averaged~\cite{ensembling}.
+Although effective, this strategy requires running all constituent models at inference time, making it expensive and often impractical at scale.
+
+These limitations have motivated research into weight-space ensembling, where models are merged prior to inference by directly combining their parameters~\cite{modelmerging}.
+The success of such approaches depends critically on the relative locations of model minima in the loss landscape.
+Foundational work on mode connectivity~\cite{Mode_Connectivity} demonstrated that distinct minima can often be connected by low-loss curves. Subsequent results showed that minima found by SGD are frequently connected by straight, low-loss paths once permutation symmetries are resolved~\cite{Permutation_LMC}.
+ 
+In this paper, we study model merging with a particular focus on how the choice of optimisation algorithm influences its feasibility and behaviour.
+In Sections~\ref{Optimisers} and~\ref{geometry_of_optimisers}, we analyse how different optimisers affect the selection of minima, characterising these minima in terms of sharpness, uniformity, and their location within the loss landscape, thus motivating mode connectivity.
+Building on this foundation, Sections~\ref{permutationinv} and~\ref{modelmerging} introduce the theoretical background underlying model merging and discuss the principal merging methodologies.
+Finally, in Section~\ref{experiments}, we present empirical results examining how the effectiveness of model merging depends on the optimiser used and on the data available to each model.
+
+
+\newpage
+\section{Optimisation Algorithms and Implicit Bias}
+\label{Optimisers}
+\subsection{First order Optimisers GD and SGD}
+%
+We begin by contrasting gradient descent (GD) and stochastic gradient descent (SGD).
+GD minimises the loss function over all samples,
+$$
+\mathcal{L}(\theta) = \frac{1}{n}\sum_{j=1}^n \ell_j(\theta),
+$$
+while SGD replaces this objective at each iteration with a mini-batch approximation,
+$$
+\hat{\mathcal{L}}_t(\theta) = \frac{1}{\mathcal{B}}\sum_{j\in\mathcal{B_t}} \ell_j(\theta),
+$$
+where $\mathcal{B}_t \subset \{1,\dots,n\}$ denotes a random sampled mini-batch at iteration $t$
+and $\mathcal{B} = |\mathcal{B}_t|$ denotes the batch size.
+
+The corresponding parameter updates are given by
+\begin{align}
+\textbf{GD:}\quad
+\theta_{t+1} &= \theta_t - \eta \nabla \mathcal{L}(\theta_t), \\
+\textbf{SGD:}\label{eqn:SGD}\quad
+\theta_{t+1} &= \theta_t - \eta \nabla \hat{\mathcal{L}}_t(\theta_t),
+\end{align}
+where $\eta$ denotes the step size.
+%
+%
+
+Importantly, the stochastic loss
+$\hat{\mathcal{L}}_t(\theta)$ is an unbiased estimator of the full empirical loss,
+$$
+\mathbb{E}\big[\hat{\mathcal{L}}_t(\theta)\big] = \mathcal{L}(\theta).
+$$
+Equivalently, the stochastic gradient $\nabla \hat{\mathcal{L}}_t(\theta_t)$ is an unbiased estimator of the full gradient $\nabla \mathcal{L}(\theta_t)$.
+The distinction between the two methods therefore lies not in the objective, but in the dynamics induced by stochasticity. Since SGD updates it's parameters in (\ref{eqn:SGD}) per batch it is intuitive that they should converge to different minima.
+ 
+To understand why GD and SGD converge to qualitatively different minima in over-parameterised settings%
+\footnote{In over-parameterised models, the number of trainable parameters exceeds the number of constraints imposed by the data, resulting in a non-unique set of global minimisers that achieve zero training loss.},
+we examine the stability of their fixed points. We consider a stationary point $x^*$ satisfying $\nabla\mathcal{L}(x^*)=0$. Linearising the SGD dynamics in a neighbourhood of $x^*$ yields
+$$
+\theta_{t+1} = \theta_t - \frac{\eta}{\mathcal{B}}\sum_{j\in\mathcal{B}_t} H (x_t - x^*),
+$$
+where $H=\nabla^2\mathcal{L}(x^*)$ is the Hessian at the fixed point. To help understand the stability of this system we now state a theorem defined and proved in~\cite{SGD_minima_explored}.
+
+\begin{theorem}[Linear stability of SGD minima]
+\label{thm:sgd_stability}
+The global minimum $x^*$  is linearly stable for SGD with learning rate $\eta$ and batch size $\mathcal{B}$ if the following condition is satisfied:
+$$\lambda_{\max}\!\left((I-\eta H)^2 + \frac{\eta^2 (n-\mathcal{B})}{\mathcal{B}(n-1)}\,\Sigma\right) \le 1,
+$$
+where
+$$
+\Sigma = \frac{1}{n}\sum_{i=1}^n H_i^2 - H^2,
+$$
+and $H_i=\nabla^2\ell_i(x^*)$ denotes the per-sample Hessian.
+\end{theorem} 
+
+This stability condition can be interpreted in terms of two geometric quantities defined below. 
+
+\begin{definition}[The \emph{sharpness}]
+\label{def:sharpness}
+$$
+a = \lambda_{\max}(H)
+$$
+measures the largest local curvature of the empirical loss and quantifies how rapidly the loss increases under small perturbations of the parameters.
+\end{definition}
+
+\begin{definition}[The \emph{non-uniformity}]
+\label{def:nonuniformity}
+$$
+s = \lambda_{\max}\!\left(\Sigma^{1/2}\right)
+$$
+captures the variability of curvature across individual training samples, measuring how differently the per-sample losses behave locally.
+\end{definition}
+
+A less sharp but easier to interpret stability condition is given by 
+$$
+0 \le a \le \frac{2}{\eta},\;\;\;\;
+0 \le s \le \frac{1}{\eta}\sqrt{\frac{\mathcal{B}(n-1)}{n-\mathcal{B}}}.
+$$
+When $\mathcal{B}\ll n$, the bound on the non-uniformity simplifies to
+$$
+0 \le s \leq \frac{\sqrt{\mathcal{B}}}{\eta}.
+$$
+In contrast, for full-batch GD ($\mathcal{B}=n$), the non-uniformity term vanishes and stability depends only on sharpness, recovering the classical GD stability condition $a\le 2/\eta$ as shown in \cite{SGD_convergence}.
+%
+
+The reduced barriers observed for GD allow it to be more flexible and to explore sharper regions of the loss landscape.
+Examining how smoothness and non-uniformity change with batch size and learning rate provides intuition for how minima are selected by both SGD and GD.
+Motivated by~\cite{SGD_convergence}, we compare the minima selected by SGD and GD.
+
+In Figure~\ref{fig:sharpness}, we observe that for small batch sizes, SGD selects minima in which individual training samples are locally well fit (i.e.\ low non-uniformity).
+As the batch size increases, however, SGD converges to minima where the loss varies more substantially across samples.
+Taken together with the stability restrictions on SGD, these results highlight that not all minima are accessible to SGD; rather, SGD is biased toward minima that generalise well across the training data.
+ 
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=1\linewidth]{Nonuniformity_and_sharpness.png}
+    \caption{This figure is motivated by \cite{SGD_convergence}.
+The influence of the batch size on the non-uniformity and sharpness. For each set of hyper-parameters, we trained the models with random initialization. We trained the models on a 1000 samples of MNIST, therefore batchsize of 1000 corresponds to GD.}
+    \label{fig:sharpness}
+\end{figure}
+
+\newpage
+\subsection{Curvature-Informed Optimisers}
+\label{CurvatureOptimisers}
+
+Alongside first-order methods, we also consider optimisation algorithms that explicitly incorporate local curvature information. Our goal is not to analyse these methods as optimisation algorithms in their own right, but to use them as probes of how curvature-aware dynamics influence the geometry of learned minima and their mergeability.   
+In principle, such methods aim to follow a second-order update of the form
+\begin{equation}
+\theta_{t+1}
+=
+\theta_t
+-
+\eta\, H(\theta_t)^{-1} \nabla \mathcal{L}(\theta_t),
+\label{eq:newton}
+\end{equation}
+where $H(\theta_t)=\nabla^2\mathcal{L}(\theta_t)$ is the Hessian of the loss.
+
+In practice, computing and inverting the Hessian is computationally prohibitive, motivating the use of efficient approximations that retain curvature awareness. We consider Kronecker-Factored Approximate Curvature (KFAC) \cite{KFAC}, which approximates a natural-gradient update by rescaling gradients using an approximate inverse Fisher information matrix, and L-BFGS \cite{LFBGS}, a quasi-Newton method that constructs an approximation to the inverse Hessian from recent gradient information.
+Both methods therefore modify gradient updates using local curvature information, in contrast to GD and SGD which update parameters using a single global step size applied uniformly across all directions. 
+
+By comparing minima obtained with curvature-informed optimisers to those selected by SGD and GD, we can study how explicitly incorporating curvature influences basin structure and model mergeability. Although KFAC is itself stochastic, its updates modify gradient directions using local curvature information, allowing us to assess how curvature-aware dynamics shape the loss landscape beyond the effects of stochastic gradient noise alone.
+
+\section{Geometry of Minima Induced by Optimisation}
+\label{geometry_of_optimisers}
+As detailed in Section~\ref{Optimisers}, SGD exhibits an implicit bias and converges only to a restricted subset of minima; as a result, recent studies have investigated whether these minima are linked in any systematic way. A key result presented in~\cite{Mode_Connectivity} is the concept of mode connectivity, which demonstrates that independently trained SGD minima are often connected by continuous paths of near-constant loss, despite appearing isolated in parameter space. These paths are typically obtained by optimising over families of curves, such as polygonal chains or Bézier curves. This can be observed in Figure~\ref{fig:Proof_of_concept} where two seperate minima are connected with a curve in a loss loss region of the parameter space.
+
+This naturally raises the question of whether such minima can be connected by a straight line, which would be preferable from a computational perspective. In Figure~\ref{fig:Proof_of_concept} it is clear empirically that in general two minima cannot be connected by a straight line of low loss.
+Prior work has shown that the increase in loss along this line depends on architectural factors, such as network width and depth~\cite{Permutation_LMC}, with sufficiently overparameterised networks exhibiting lines with consistent low loss.
+These observations suggest that overparameterisation and symmetry play a central role in shaping the geometry of the loss landscape and the accessibility of linear paths between minima.
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.7\linewidth]{BeziercurveonGDexample.png}
+    \caption{Two-dimensional slice of the loss landscape in a plane spanned by the parameters of two independently trained models, A and B. The dashed line shows the direct linear interpolation between the two minima, which incurs a high loss barrier, while the solid curve shows an optimised quadratic Bézier path connecting the same minima along a region of near-constant loss.}
+    \label{fig:Proof_of_concept}
+\end{figure}
+
+\newpage
+\section{Permutation and Scale Symmetries in Neural Networks}
+\label{permutationinv}
+Motivated to understand why equally successful models can produce vastly different parameters we examine the invariance that exits in neural networks.
+Given a neural network with an elementwise activation function%
+\footnote{An elementwise activation function is applied independently to each entry of its input vector or matrix.},
+the parameters of the network are permutation invariant.
+
+A permutation matrix $P$ has exactly one entry equal to $1$ in each row and each column, representing a reordering (permutation) of coordinates.
+When applied to a weight matrix, left-multiplication by $P$ permutes its rows, corresponding to a relabelling of neurons within a layer. This is nicely visualised in Figure~\ref{fig:permutation_diagram}.
+Permutation matrices are orthogonal, satisfying
+\[
+P^\top P = I,
+\qquad
+P^{-1} = P^\top .
+\]
+    
+For simplicity, we consider a fully connected feed-forward neural network without biases.
+The network activations are given by
+\begin{equation}
+\label{eqn1}
+x \;\longrightarrow\; \sigma(W_1 x) \equiv z_1
+\;\longrightarrow\; \sigma(W_2 z_1)
+\;\longrightarrow\; \cdots ,
+\end{equation}
+where $\sigma(\cdot)$ denotes an elementwise activation function.
+
+Now suppose the first-layer weight matrix is permuted according to
+$W_1 \mapsto P W_1$, where $P$ is a permutation matrix.
+The first hidden layer then becomes
+$$
+\sigma(P W_1 x) = P \sigma(W_1 x) = P z_1,
+$$
+where we have used that $\sigma$ acts elementwise and therefore commutes with permutations.
+
+To preserve the input--output function of the network, we correspondingly reparameterise the second-layer weights as
+$W_2 \mapsto W_2 P^\top$.
+The second hidden layer then satisfies
+$$
+\sigma(W_2 P^\top P z_1) = \sigma(W_2 z_1).
+$$
+Consequently, the overall network output is unchanged relative to \eqref{eqn1}.
+An analogous argument holds for scale invariance.
+Consequently, two neural networks whose parameters differ only by permutations and compensating re-scalings can represent exactly the same function, despite potentially large differences in their weight values. 
+
+% In Section~\ref{geometry_of_optimisers} we examined how optimisation dynamics can lead to minima that are widely separated in parameter space, even when they achieve similarly low loss. In over-parameterised regimes, this permutation and scale invariance provides a clear explanation for why such minima may not lie in nearby basins of the loss landscape.
+% This observation directly motivates model merging approaches that operate in weight space and explicitly account for permutation and scaling symmetries.
+
+
+An important question is which of these symmetries accounts for the dominant differences between independently trained minima.
+In~\cite{Scale_effect_SGD}, the authors argue that the implicit bias of SGD tends to produce solutions with similar weight scales, and that permutation symmetry is therefore the primary source of discrepancy between SGD minima.
+
+To investigate this empirically, Figure~\ref{fig:preandpostpermute} compares the $\ell_2$ norms of hidden-layer weight vectors between two independently trained models.
+Without any alignment, the per-neuron scales are essentially uncorrelated.
+After permutation matching, however, the scales exhibit strong correlation and a substantially reduced relative error.
+This indicates that, for SGD-trained networks, most apparent differences in weight norms arise from permutation symmetry rather from arbitrary rescaling.
+
+While scale invariance exists in principle for ReLU networks, these results suggest that SGD implicitly selects solutions with broadly similar per-neuron scales, with permutation accounting for the dominant source of variation between independently trained models agreeing with the assumption made in~\cite{Scale_effect_SGD}.
+
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.95\linewidth]{permuted_neuron_norm.png}
+ \caption{Neuron-wise $\ell_2$ norms for the first-layer weights of two independently trained networks.
+Left: unmatched neurons with $\rho \approx 0.02$.
+Right: after permutation matching with $\rho \approx 0.71$.}
+    \label{fig:preandpostpermute}
+\end{figure}
+
+\newpage
+\section{Model Merging and Linear Connectivity}
+\label{modelmerging}
+We now study model merging as a means of combining independently trained neural networks that implement similar functions but differ substantially in parameter space.
+Given two models, which we denote by model~A and model~B, trained on the same task, the goal of model merging is to construct a single model without any additional training, using only the learned parameters of the original models.
+
+In our experiments, we consider fully connected neural networks trained on the MNIST dataset.
+
+
+\subsection{Combining model A with model B}
+
+Let $\Theta^A$ and $\Theta^B$ denote the parameter vectors of the final trained models A and B, respectively.
+A natural approach to model merging is linear interpolation in parameter space, defined by
+\begin{equation}
+\label{eqn:LinearInterpolation}
+\Theta^{AB}(\lambda) = (1-\lambda)\Theta^A + \lambda\Theta^B,
+\qquad \lambda \in [0,1].
+\end{equation}
+
+This raises the question of how the performance of the interpolated model $\Theta^{AB}(\lambda)$ varies as a function of $\lambda$. To quantify performance we define the Loss barrier. 
+
+\begin{definition}[Loss barrier]
+\label{def:loss_barrier}
+Given two parameter vectors $\Theta^A$ and $\Theta^B$, the \emph{loss barrier} along the linear interpolation path $\Theta^{AB}(\lambda)$ is defined as
+\[
+\mathcal{L}_B(\Theta^{AB})
+=
+\max_{\lambda \in [0,1]}
+\mathcal{L}\!\left((1-\lambda)\Theta^A + \lambda\Theta^B\right)
+-
+\frac{1}{2}\left(
+\mathcal{L}(\Theta^A) + \mathcal{L}(\Theta^B)
+\right).
+\]
+\end{definition}
+
+We say that two model modes $\Theta^A$ and $\Theta^B$ are \emph{linearly connected} if
+\[
+\mathcal{L}_B(\Theta^{AB}) = 0,
+\]
+meaning that the straight-line interpolation between the two minima does not incur any increase in loss.
+
+
+\subsection{Matching Methods}
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=1\linewidth]{Blank diagram (2).pdf}
+    \caption{ Illustration of permutation-aware weight-space model merging.
+Independently trained models are first aligned by permuting hidden units to establish correspondence, the alignment here is reflected by the ordering of the node colors. After alignment parameters are combined via linear interpolation to obtain a merged model.}
+    \label{fig:permutation_diagram}
+\end{figure}
+%
+In practice, however, linear interpolation often incurs a significant loss barrier as discussed in Figure~\ref{fig:Proof_of_concept}. In Section~\ref{permutationinv} we show that this apparent separation can be misleading due to permutation symmetries of neural network parameters. This idea motivates work in~\cite{Permutation_LMC} where the authors conjecture that once permutation invariance is taken into account, SGD solutions may in fact be linearly connected.
+They support this conjecture by proving that, for sufficiently wide fully connected networks with a single hidden layer, there exists a permutation at random initialisation that eliminates the linear interpolation barrier.
+Although this result is established only at initialisation, it provides a theoretical foundation for symmetry-aware approaches to model merging.
+
+Motivated by the preceding symmetry analysis, we therefore seek to explicitly align these models in parameter space before attempting linear interpolation.
+We focus on symmetry-preserving matching methods, specifically weight matching and activation matching as introduced in \cite{modelmerging}.
+
+\subsubsection{Activation Matching}
+Suppose we have a neural network setup as in Figure~\ref{fig:permutation_diagram}. For every input $x \in \mathbb{R}^d$ we have that the activations of the hidden layer are given by :
+\begin{align*}
+    z(x) &=
+    \begin{pmatrix}
+        \sigma(w_1^\top x) \\
+        \sigma(w_2^\top x) \\
+        \vdots \\
+        \sigma(w_h^\top x)
+    \end{pmatrix}
+    \in \mathbb{R}^h ,
+\end{align*}
+where $w_i \in \mathbb{R}^d$ denotes the weights associated with the $i$-th hidden unit and $\sigma(\cdot)$ is the ReLU activation applied elementwise. Given a dataset $\{x_j\}_{j=1}^n$, we collect the hidden-layer activations over the entire input set into the matrix
+\begin{align*}
+    Z &=
+    \begin{pmatrix}
+        \sigma(w_1^\top x_1) & \sigma(w_1^\top x_2) & \cdots & \sigma(w_1^\top x_n) \\
+        \sigma(w_2^\top x_1) & \sigma(w_2^\top x_2) & \cdots & \sigma(w_2^\top x_n) \\
+        \vdots & \vdots & \ddots & \vdots \\
+        \sigma(w_h^\top x_1) & \sigma(w_h^\top x_2) & \cdots & \sigma(w_h^\top x_n)
+    \end{pmatrix}
+    \in \mathbb{R}^{h \times n}
+\end{align*}
+Given two models $A$ and $B$ with activation matrices
+$Z^A, Z^B \in \mathbb{R}^{h \times n}$, we aim to find a permutation matrix
+$P$ that best aligns the hidden units of model $B$ to those of model $A$. This is formulated as a least-squares problem
+\begin{align*}
+    P^\star
+    &=
+    \arg\min_{P \in \mathcal{S}_h}
+    \left\| Z^A - P Z^B \right\|_F^2 .
+\end{align*}
+where $\mathcal{S}_h$ denotes the set of $h \times h$ permutation matrices.
+
+Since permutation matrices are orthogonal, expanding the Frobenius norm shows that this minimization is equivalent to the maximization problem
+\begin{align*}
+    P^\star
+    &=
+    \arg\max_{P \in \mathcal{S}_h}
+    \left\langle P,\; Z^A (Z^B)^\top \right\rangle_F ,
+\end{align*}
+where \(\langle A, B \rangle_F = \mathrm{tr}(A^\top B)\) denotes the Frobenius inner product.
+Solving this corresponds to a linear assignment problem (LAP) with
+cost matrix \(Z^A (Z^B)^\top\), which can be solved efficiently as detailed in \cite{LAP}.
+
+Once the optimal permutation $P^\star$ is obtained, we permute the parameters
+of model $B$ accordingly.
+For a one–hidden–layer network with weight matrices
+$W_1^B$ (input to hidden) and $W_2^B$ (hidden to output),
+this corresponds to
+\begin{align}
+    W_1^B &\;\longrightarrow\; P^\star W_1^B, \\
+    W_2^B &\;\longrightarrow\; W_2^B (P^\star)^\top .
+\end{align}
+This can be extended straightforwardly to include biases by applying the same
+permutation at each layer.
+By permutation invariance of the network, this relabelling of hidden units leaves
+the input–output function of model \(B\) unchanged.
+
+\subsubsection{Weight Matching}
+\label{WeightMatching}
+
+Instead of matching activations at each layer, weight matching aligns the network parameters directly.
+That is, weight matching operates purely in weight space and does not depend on the network activations.
+
+For a neural network setup as in Figure~\ref{fig:permutation_diagram}, the first-layer weights can be written as
+\begin{align*}
+    W &=
+    \begin{pmatrix}
+        w_1^\top \\
+        w_2^\top \\
+        \vdots \\
+        w_h^\top
+    \end{pmatrix}
+    \in \mathbb{R}^{h \times d},
+\end{align*}
+where $w_i \in \mathbb{R}^d$ denotes the weight vector associated with the $i$-th hidden unit.
+
+Given two trained models $A$ and $B$ with corresponding first-layer weight matrices
+$W^A, W^B \in \mathbb{R}^{h \times d}$,
+our goal is to find a permutation matrix $P$ that best aligns the weights of model $B$ with those of model $A$.
+The resulting optimisation problem is identical in form to that used for activation matching and reduces to a linear assignment problem (LAP).
+\begin{align}
+    P^\star
+    &=
+    \arg\max_{P \in \mathcal{S}_h}
+    \left\langle P,\; W^A (W^B)^\top \right\rangle_F ,
+\end{align}
+and again for the one–hidden–layer case, this corresponds
+to
+\begin{align*}
+    W_1^B &\;\longrightarrow\; P^\star W_1^B, \\
+    W_2^B &\;\longrightarrow\; W_2^B (P^\star)^\top ,
+\end{align*}
+where the ouput of $B$ is preserved. 
+
+An alternative weight matching approach is optimal transport (OT) weight matching, introduced in \cite{OptimalTransport_modelmerging}. Whereas permutation-based weight matching enforces a one-to-one correspondence between neurons. OT based methods relax this constraint by allowing a soft alignment. In this formulation, the alignment problem is reinterpreted as optimally transporting the neurons in a given layer of model~A to those in the corresponding layer of model~B according to a specified transport cost. This relaxation permits multiple neurons mapped multiple neurons and is particularly useful when the two models do not share the same number of neurons in a given layer. The authors in \cite{OptimalTransport_modelmerging} argue that such soft correspondences may better reflect the distributed nature of learned representations across independently trained models.
+
+\subsection{Choice of Matching Method}
+In this project, we focus on model merging from a parameter-space perspective. Activation matching is inherently data-dependent, whereas weight matching operates purely in parameter space by identifying exact permutation symmetries while leaving the model function unchanged. For this reason, we adopt weight matching as our primary model merging strategy. Furthermore, we focus on permutation-based weight matching rather than optimal transport–based methods, as permutation matching admits a clear geometric interpretation and preserves the model function exactly.
+
+\newpage
+\section{Empirical Analysis}
+\label{experiments}
+We empirically investigate how optimisation algorithms and data exposure affect the
+mergeability of independently trained neural networks.
+All experiments use the same fully connected architecture with a single hidden layer of
+512 neurons and a Relu activation function.
+Throughout, we evaluate mergeability using linear interpolation loss barriers and compare
+against a prediction-space ensembling baseline.
+
+Specifically, we consider three methods for combining two trained models with parameter
+vectors $\Theta^A$ and $\Theta^B$:
+
+\begin{itemize}
+    \item \textbf{Naive weight merging.}
+    The parameters are merged directly via linear interpolation as defined in~\eqref{eqn:LinearInterpolation}.
+
+    \item \textbf{Permutation weight merging.}
+    Model~B is first aligned to model~A by applying a permutation to obtain
+    $\hat{\Theta}^B$, as described in Section~\ref{WeightMatching}.
+    The aligned parameters are then merged using the same linear interpolation rule
+    \eqref{eqn:LinearInterpolation}.
+
+    \item \textbf{Model ensembling.}
+    As a baseline, predictions are combined in output space by linearly interpolating
+    the predicted class probability vectors of models~A and~B, analogous to
+    \eqref{eqn:LinearInterpolation}, followed by classification using the resulting
+    probability distribution.
+\end{itemize}
+
+
+\subsection{Effect of Optimisation Algorithm on Model Mergeability}
+
+\label{exp:optimiser_mergeability}
+We first study how the choice of optimisation algorithm affects the geometry of learned minima
+and the resulting feasibility of weight-space model merging.
+We compare models trained with stochastic gradient descent (SGD), full-batch gradient descent (GD),
+and curvature-aware methods (LBFGS and KFAC), using identical architectures and training data.
+For each optimiser, we train models with random initialisations and evaluate
+linear interpolation loss barriers before and after permutation matching.
+
+% \begin{figure}[h]
+%     \centering
+
+%     % -------------------- Top row: Model merging --------------------
+%     \begin{subfigure}[b]{0.3\linewidth}
+%         \centering
+%         \includegraphics[width=\linewidth]{SGD_ModelMerge_1000samples.png}
+%         \caption{SGD}
+%         \label{fig:merge_sgd}
+%     \end{subfigure}
+%     \hfill
+%     \begin{subfigure}[b]{0.3\linewidth}
+%         \centering
+%         \includegraphics[width=\linewidth]{GD_ModelMerge_1000samples.png}
+%         \caption{GD}
+%         \label{fig:merge_gd}
+%     \end{subfigure}
+%     \hfill
+%     \begin{subfigure}[b]{0.3\linewidth}
+%         \centering
+%         \includegraphics[width=\linewidth]{LFBGS_ModelMerge__1000samples.png}
+%         \caption{LBFGS}
+%         \label{fig:merge_lbfgs}
+%     \end{subfigure}
+
+%     \vspace{0.6em}
+
+%     % -------------------- Bottom row: Loss landscapes --------------------
+%     \begin{subfigure}[b]{0.3\linewidth}
+%         \centering
+%         \includegraphics[width=\linewidth]{SGD_LossLandscape_1000samples.png}
+%         \caption{SGD}
+%         \label{fig:landscape_sgd}
+%     \end{subfigure}
+%     \hfill
+%     \begin{subfigure}[b]{0.3\linewidth}
+%         \centering
+%         \includegraphics[width=\linewidth]{GD_LossLandscape_1000samples.png}
+%         \caption{GD}
+%         \label{fig:landscape_gd}
+%     \end{subfigure}
+%     \hfill
+%     \begin{subfigure}[b]{0.3\linewidth}
+%         \centering
+%         \includegraphics[width=\linewidth]{LFBGS_LossLandscape_1000samples.png}
+%         \caption{LBFGS}
+%         \label{fig:landscape_lbfgs}
+%     \end{subfigure}
+%     \caption{
+% \textbf{Optimiser-dependent model mergeability.}
+% Top: Linear interpolation between independently trained models using the same optimiser.
+% Bottom: Two-dimensional loss-plane visualisations spanned by the interpolation direction
+% and an orthogonal direction.
+% SGD-trained models exhibit substantially lower interpolation barriers than GD, LBFGS, and KFAC,
+% indicating greater mergeability despite higher local curvature.
+% }
+% \label{fig:restricted_training_geometry}
+% \end{figure}
+
+
+
+
+
+
+
+
+
+\begin{figure}[h]
+    \centering
+
+    % ==================== Top row: Model merging ====================
+    \begin{subfigure}[b]{0.23\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{42plot/SGDmerge.png}
+        \caption{SGD}
+        \label{fig:merge_sgd}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.23\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{42plot/GDmerge.png}
+        \caption{GD}
+        \label{fig:merge_gd}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.23\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{42plot/LFBGSmerge.png}
+        \caption{LBFGS}
+        \label{fig:merge_lbfgs}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.23\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{42plot/KFACmerge.png}
+        \caption{KFAC}
+        \label{fig:merge_kfac}
+    \end{subfigure}
+
+    \vspace{0.8em}
+
+    % ==================== Bottom row: Loss landscapes ====================
+    \begin{subfigure}[b]{0.23\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{42plot/SGDLoss.png}
+        \caption{SGD}
+        \label{fig:landscape_sgd}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.23\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{42plot/GDLoss.png}
+        \caption{GD}
+        \label{fig:landscape_gd}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.23\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{42plot/LFBGSLoss.png}
+        \caption{LBFGS}
+        \label{fig:landscape_lbfgs}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.23\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{42plot/KFACLoss.png}
+        \caption{KFAC}
+        \label{fig:landscape_kfac}
+    \end{subfigure}
+\caption{Top row: Loss along the straight line connecting two independently trained models using the same optimiser.
+Dashed horizontal lines indicate the losses of the endpoint models.
+Solid curves show the interpolation loss for the three merging methods:
+naive weight merging (blue),
+permutation-aware weight merging (green),
+and prediction-space ensembling (orange).
+Bottom row: Two-dimensional loss-plane visualisations spanned by the interpolation direction from $\Theta^A$ to the permutation-aligned model $\hat{\Theta}^B$ and an orthogonal direction.
+The solid light-blue line denotes the linear path between $\Theta^A$ and $\hat{\Theta}^B$, while the dashed pink line denotes the unaligned path between $\Theta^A$ and $\Theta^B$.}
+    \label{fig:mergingoveroptimisers}
+\end{figure}
+
+From Figure~\ref{fig:mergingoveroptimisers}, we observe empirically that models trained with stochastic or mini-batch
+optimisers, such as SGD and KFAC, tend to converge to minima embedded within broader
+low-loss regions of the parameter space.
+The associated loss landscapes have much less extreme loss variations and therefore the interpolation paths remain closer to regions of low loss.
+This behaviour is consistent with the analysis in Section~\ref{Optimisers} where in Figure~\ref{fig:sharpness} SGD was shown to favour solutions with reduced sensitivity to parameter perturbations.
+
+In contrast, models trained with deterministic or quasi-Newton methods, such as GD and
+LBFGS, converge to minima surrounded by higher loss variability.
+For these optimisers, naive linear interpolation between independently trained solutions
+frequently intersects regions of high loss.
+Consistent with this observation, Figure~\ref{fig:sharpness} shows that GD converges to
+minima that are both sharper and less uniform than those obtained with SGD.
+
+Across all optimisers, applying permutation-aware alignment to $\Theta^B$ prior to
+interpolation consistently reduces the loss barrier.
+For SGD in particular, permutation-aware weight merging matches the performance of
+prediction-space ensembling, whereas for GD, LBFGS, and KFAC a larger residual barrier
+typically remains. 
+
+Figure~\ref{fig:interpolation_barriers} compares interpolation barriers for SGD and KFAC
+across multiple random initialisations, both before and after permutation-aware alignment. While KFAC-trained models exhibit lower naive interpolation barriers on average,
+permutation matching yields a substantially larger reduction in the loss barrier for SGD.
+This suggests that permutation symmetry has a stronger effect on mergeability for SGD-trained models, while KFAC-trained models already interpolate well before alignment.
+
+
+
+\begin{figure}[h]
+    \centering
+
+    \begin{subfigure}[b]{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{NaiveLossbarrier.png}
+        \caption{Naive interpolation barrier}
+        \label{fig:naive_barrier}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{PostPermutationLossBarrier.png}
+        \caption{Post-permutation interpolation barrier}
+        \label{fig:perm_barrier}
+    \end{subfigure}
+
+\caption{
+Interpolation loss barriers across multiple random initialisations for SGD and KFAC.
+Each point corresponds to one independently trained pair of models and the dotted line corresponds to the mean loss barrier of the samples.
+Left: Loss barriers under naive weight-space interpolation between models.
+Right: Loss barriers after applying permutation-aware alignment prior to interpolation.}
+
+    \label{fig:interpolation_barriers}
+\end{figure}
+
+
+
+\subsection{Merging Models Trained on Disjoint Data}
+\label{exp:data_split}
+We next investigate how data exposure influences model mergeability.
+Specifically, we train two models on disjoint subsets of the MNIST training data, initially model A is trained only with images from 0-4 and model B from 5-9. We then gradually allow more data from 5-9 to train model A and vice versa for model B. The goal of this is to understand how practical it is for models trained on the same task (classifying images) but from partially disjoint data sets to merge. 
+
+\begin{figure}[h]
+    \centering
+    % -------------------- Top row --------------------
+    \begin{subfigure}[b]{0.3\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{leakageplot/0leakagemerge.png}
+        \caption{0\% Leakage}
+        \label{fig:modelmerge00}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.3\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{leakageplot/10leakagemerge.png}
+        \caption{10\% Leakage}
+        \label{fig:modelmerge01}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.3\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{leakageplot/20leakagemerge.png}
+        \caption{20\% Leakage}
+        \label{fig:modelmerge02}
+    \end{subfigure}
+
+    %\vspace{-6em}
+
+    % -------------------- Bottom row --------------------
+    \begin{subfigure}[b]{0.3\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{leakageplot/0leakageloss.png}
+        \caption{0\% Leakage}
+        \label{fig:modelmergeLossLandscape00}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.3\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{leakageplot/10leakageloss.png}
+        \caption{10\% Leakage}
+        \label{fig:modelmergeLossLandscape01}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.3\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{leakageplot/20leakageloss.png}
+        \caption{20\% Leakage}
+        \label{fig:modelmergeLossLandscape02}
+    \end{subfigure}
+    \caption{
+    Model merging under disjoint data training on MNIST.
+    Models A and B are trained on complementary digit subsets (0–4 and 5–9), with increasing amounts of shared data (“leakage”).
+    Top row: interpolation losses between the two models.
+    Bottom row: corresponding two-dimensional loss landscapes.
+    The dotted blue curve denotes the loss of a model trained on the full dataset.
+    Labels and colour conventions follow Figure~\ref{fig:mergingoveroptimisers}.
+    }
+    \label{fig:RestrictedTrainingModelMerge}
+\end{figure}
+
+From Figure~\ref{fig:RestrictedTrainingModelMerge}, we observe that when the training datasets are completely disjoint, all merging approaches perform poorly, with the lowest loss occurring at $\lambda = 0.5$, where the two models contribute equally. As the amount of shared training data (leakage) increases, permutation-based merging begins to significantly outperform naive interpolation and achieves performance comparable to model ensembling. This suggests that when models are trained on entirely disjoint data, permutation matching offers little advantage over naive merging and that some degree of shared training data appears necessary for permutation-based merging to be effective.
+
+To quantify how mergeability improves with increasing data overlap, we plot the minimum interpolation loss after permutation matching as a function of data leakage in Figure~\ref{fig:dataleakage}. This plot indicates that even a modest overlap of approximately $10\%$ of the training data is sufficient to yield substantially improved merging performance.
+
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.75\linewidth]{Dataleakageplot.png}
+    \caption{
+Interpolation loss as a function of data leakage between models trained on disjoint subsets of the data.
+For each leakage level, we plot the minimum interpolation loss after permutation-based alignment.}
+    \label{fig:dataleakage}
+\end{figure}
+
+\newpage
+\section{Discussion}
+
+This work examined the relationship between optimisation algorithms, loss landscape geometry, and the feasibility of weight-space model merging in over-parameterised neural networks.
+We showed that the choice of optimiser has a substantial impact on the geometric alignment of independently trained minima and, consequently, on the effectiveness of linear model merging.
+In particular, stochastic gradient descent consistently produced minima that were more amenable to permutation-aware merging, resulting in significantly reduced interpolation loss barriers.
+
+We also investigated the merging of models trained on disjoint datasets.
+Our empirical results indicate that for permutation-based weight merging to be effective, there must exist some overlap between the training data used for each model.
+We found that as little as $10\%$ shared training data is sufficient to yield substantially improved merging performance.
+This suggests that, when applying permutation-based weight matching in practice, ensuring a non-trivial intersection between training datasets is an important consideration.
+
+Several directions remain open for further investigation.
+One natural extension is the simultaneous merging of more than two models and an analysis of the resulting impact on loss barriers, as explored in~\cite{multi_model_merging}.
+In this work, we focused exclusively on merging models trained for the same task; however, an important open question concerns the merging of models trained on different classes or tasks, as studied in~\cite{differenttask_merging}.
+Finally, further work is needed to better understand the limitations of existing model merging approaches, including phenomena such as vanishing features, where important representations are lost during merging, as discussed in~\cite{modelmergingcons}.
+
+
+\newpage
+\bibliographystyle{plain}   % or another style like ieee, alpha, abbrv
+\newpage
+\bibliography{refs}         % match your .bib filename
+
+
+\end{document}
