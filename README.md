@@ -2,7 +2,7 @@
 
 > Repository for my Special Topic project (*Theories of Deep Learning*, C6.5) completed as part of my M.Sc. in Mathematical Modelling and Scientific Computing at the University of Oxford, in which I received a **Distinction**.
 
-📄 **[Read the full paper (PDF)](docs/paper.pdf)**
+📄 **[Read the full report (PDF)](https://seanwhite674.github.io/docs/model-merging-report.pdf)**
 
 Model ensembling improves accuracy, but running multiple neural networks at inference time is expensive. **Weight-space model merging** averages two independently trained networks into one — yet naive averaging usually hits a high-loss barrier because hidden neurons can be learned in arbitrary orders. This project explores when two networks actually *can* be merged cleanly, running four targeted experiments across **four optimisers** (SGD, full-batch GD, L-BFGS, K-FAC), **neuron symmetries**, and **disjoint training data** on MNIST.
 
