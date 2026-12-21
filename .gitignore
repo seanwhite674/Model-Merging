@@ -24,6 +24,8 @@ dist/
 # Generated figures (keep curated portfolio assets)
 *.png
 *.pdf
+!docs/
+!docs/*.pdf
 !assets/
 !assets/*.png
 !assets/optimisers/*.png

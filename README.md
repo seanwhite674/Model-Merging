@@ -2,6 +2,8 @@
 
 > Repository for my Special Topic project (*Theories of Deep Learning*, C6.5) completed as part of my M.Sc. in Mathematical Modelling and Scientific Computing at the University of Oxford, in which I received a **Distinction**.
 
+📄 **[Read the full paper (PDF)](docs/paper.pdf)**
+
 Model ensembling improves accuracy, but running multiple neural networks at inference time is expensive. **Weight-space model merging** averages two independently trained networks into one — yet naive averaging usually hits a high-loss barrier because hidden neurons can be learned in arbitrary orders. This project explores when two networks actually *can* be merged cleanly, running four targeted experiments across **four optimisers** (SGD, full-batch GD, L-BFGS, K-FAC), **neuron symmetries**, and **disjoint training data** on MNIST.
 
 ---
@@ -87,6 +89,7 @@ If model A only ever sees digits `0–4` and model B only sees `5–9`, we sweep
 ├── src/            # MLP utilities, Hungarian matching, barrier helpers & K-FAC optimiser
 ├── notebooks/      # 6 clean, numbered experiment notebooks (outputs stripped)
 ├── assets/         # Curated figures & 4x2 optimiser panels used in this README
+├── docs/           # Compiled paper PDF
 ├── Paper/          # Full Oxford M.Sc. Special Topic LaTeX source & proofs
 ├── pyproject.toml
 └── requirements.txt
